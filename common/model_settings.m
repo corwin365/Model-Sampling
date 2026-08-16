@@ -44,11 +44,10 @@ ModelInfo.era5.FuncName  = 'load_era5';
 ModelInfo.era5.Arguments = 'DayNumber,Settings.MaxPrs,Settings.MinPrs';
 ModelInfo.era5_levante.FuncName  = 'load_era5_levante';
 ModelInfo.era5_levante.Arguments = 'ObsGrid,Settings.MaxPrs,Settings.MinPrs';
+
+%ERA5 reanalysis - scattered grid test mode
 ModelInfo.era5scat.FuncName  = 'load_era5_scatteredtest';
 ModelInfo.era5scat.Arguments = 'DayNumber,Settings.MaxPrs,Settings.MinPrs';
-
-
-
 
 %ERA-Interim reanalysis
 ModelInfo.erai.FuncName  = 'load_erai';
@@ -61,6 +60,14 @@ ModelInfo.ifs_1km.Arguments = 'ObsGrid';
 %1.4km IFS grid with a fake wave replacing the data
 ModelInfo.ifs_1km_fakewave.FuncName  = 'load_1kmIFS_fakewave';
 ModelInfo.ifs_1km_fakewave.Arguments = 'ObsGrid';
+
+%JAWARA reanalysis
+ModelInfo.jawara.FuncName  = 'load_jawara';
+ModelInfo.jawara.Arguments = 'DayNumber';
+
+%JRA-3Q reanalysis
+ModelInfo.jra3q.FuncName  = 'load_jra3q';
+ModelInfo.jra3q.Arguments = 'DayNumber';
 
 %JRA55 reanalysis
 ModelInfo.jra55.FuncName  = 'load_jra55';

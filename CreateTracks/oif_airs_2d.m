@@ -198,7 +198,7 @@ for iDay=1:1:numel(Settings.Dates.Geolocation)
 
     %what profiles do we want, and which points do they represent?
     DoY = date2doy(floor(nanmean(Data.Time(:)))); % the points will all be on the same day
-    ZScale = 0:0.1:100;                           % set a z scale to work on, in km
+    ZScale = 0:0.5:100;                           % set a z scale to work on, in km
     Chans = NaN(numel(ZScale),20);                % temporary oversize array to store each Zfunc
     ZFunc = NaN.*Data.Lat;                        % this is where we'll store the ID of each Zfunc for each point
     P     = ZFunc;                                % this will be the rpessure-height the function is centred on
@@ -208,7 +208,8 @@ for iDay=1:1:numel(Settings.Dates.Geolocation)
     
     %now fill in all the possible cases
     k = 0;
-    LatBounds = [-90,-60,-25,25,60,90];% there are from airs_resolution's bin bounds
+    % LatBounds = [-90,-60,-25,25,60,90];% these are from airs_resolution's bin bounds using mode 2
+    LatBounds = [-90:1:90]; %balance between unique functions and sensitivity to latitude   
     for iChan = 1:1:numel(Settings.Channels)
       if Settings.Channels(iChan) == 1;
         for iLatBand=2:1:numel(LatBounds)
@@ -216,7 +217,8 @@ for iDay=1:1:numel(Settings.Dates.Geolocation)
           if numel(idx) > 0;
             %we have data in this band. Get the averaging kernel for it, and flag all relevant points
             k = k+1; %increment the counter
-            r = airs_resolution([],DoY,mean(LatBounds(iLatBand+[-1,0])),ZScale,2,Settings.ChannelNames{iChan}); %store the kernel
+            % r = airs_resolution([],DoY,mean(LatBounds(iLatBand+[-1,0])),ZScale,2,Settings.ChannelNames{iChan}); %store the kernel
+            r = airs_resolution([],DoY,mean(LatBounds(iLatBand+[-1,0])),ZScale,4,Settings.ChannelNames{iChan}); %store the kernel
             r(isnan(r)) = 0; Chans(:,k) = r;
             ZFunc(idx) = -k; %store the index
 
@@ -228,6 +230,15 @@ for iDay=1:1:numel(Settings.Dates.Geolocation)
       end
     end
     clear DoY alpha idx LatBounds r cs half_total
+
+    %make each row use the MODAL kernel for that row, so that we can detrend across-track
+    sz = size(ZFunc);
+    for iY=1:1:sz(2)
+      for iZ=1:1:sz(3)
+        ZFunc(:,iY,iZ) = mode(ZFunc(:,iY,iZ));
+      end
+    end
+    clear sz iY iZ
 
     %remap into the structure needed by the code
     Weight.ZFuncs.PrsScale = h2p(ZScale); clear ZScale;
