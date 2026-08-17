@@ -30,8 +30,8 @@ Settings.LonRange    = [-180,180];
 
 %dates to load geolocation from, and dates to sample from. These must line up
 %precisely if both exist. If only one exists, the same dates will be used for both
-Settings.Dates.Geolocation = datenum(2020,1,20:-1:1);%datenum(2020,1,28);
-Settings.Dates.Sampling    = datenum(2020,1,20:-1:1);%datenum(2020,1,28);
+Settings.Dates.Geolocation = datenum(2006,1,1);%datenum(2020,1,28);
+Settings.Dates.Sampling    = datenum(2006,1,1);%datenum(2020,1,28);
 
 %size of geographical subset regions. To produce daily global files, set to values > [360,180,24]
 Settings.Subsets = [60,30,3]; %deglon, deglat, hours
@@ -150,8 +150,6 @@ for iDay=1:1:numel(Settings.Dates.Geolocation)
       ExtraVars = {Params.(Settings.Instruments{iInst}).ViewAngle};
     end
 
-if strcmpi(Settings.Instruments{iInst},'HIRDLS'); Settings.Dates.Geolocation(iDay) = Settings.Dates.Geolocation(iDay) - datenum(2020,1,1) + datenum(2007,1,1); end
-
     %load the observational data for this dat
     Data = get_limbsounders(Settings.Dates.Geolocation(iDay),   ...
                             Settings.Instruments{iInst} ,       ...
@@ -160,8 +158,6 @@ if strcmpi(Settings.Instruments{iInst},'HIRDLS'); Settings.Dates.Geolocation(iDa
                             'TimeHandling',3,                   ...
                             'AdditionalVars',ExtraVars,         ...
                             'DateWarning',false);
-if strcmpi(Settings.Instruments{iInst},'HIRDLS'); Settings.Dates.Geolocation(iDay) = Settings.Dates.Geolocation(iDay) - datenum(2007,1,1) + datenum(2020,1,1); end
-
     if numel(Data.Alt) == 0;
       disp(['--> No data found for ',Settings.Instruments{iInst}]);
       clear Data ExtraVars
@@ -308,14 +304,17 @@ if strcmpi(Settings.Instruments{iInst},'HIRDLS'); Settings.Dates.Geolocation(iDa
   %we don't want profiles to be split across regions. create a geolocation array that is just a single lat and lon for each profile
   RegionLat  = nanmedian(Store.Data.Lat, 2);
   RegionLon  = nanmedian(Store.Data.Lon, 2);
+  CrossDateLine = nanmax(Store.Data.Lon,[],2)-nanmin(Store.Data.Lon,[],2) > 180;
+  RegionLon(CrossDateLine) = wrapTo180(nanmedian(wrapTo360(Store.Data.Lon(CrossDateLine,:)),2));
+  clear CrossDateLine
   RegionTime = nanmedian(Store.Data.Time,2) + Settings.Dates.Geolocation(iDay) - Settings.Dates.Sampling(iDay);
 
   %divide data up into geographic regions
   disp('--> Generating output and dividing into regions')
   SubSetCount = 0;
-  for LonBand=min(Settings.LonRange):Settings.Subsets(1):max(Settings.LonRange)
-    for LatBand=min(Settings.LatRange):Settings.Subsets(2):max(Settings.LatRange)
-      for TimeBand=(Settings.Dates.Geolocation(iDay):Settings.Subsets(3)/24:Settings.Dates.Geolocation(iDay)+1) 
+  for LonBand=min(Settings.LonRange):Settings.Subsets(1):max(Settings.LonRange)-eps(max(Settings.LonRange))
+    for LatBand=min(Settings.LatRange):Settings.Subsets(2):max(Settings.LatRange)-eps(max(Settings.LatRange))
+      for TimeBand=(Settings.Dates.Geolocation(iDay):Settings.Subsets(3)/24:Settings.Dates.Geolocation(iDay)+1-eps(Settings.Dates.Geolocation(iDay)+1)) 
 
         %increment file counter
         SubSetCount = SubSetCount+1;        

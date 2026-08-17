@@ -12,22 +12,22 @@ addpath(genpath('../'));
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 %path handling
-Settings.Instrument = 'limb_merged';
+Settings.Instrument = 'SABER';
 [~,CoreSettings] = sampling_core_v3(' ',' ',0,'GetSettings',true);
 Settings.OutDir  = [CoreSettings.MasterPath,'/tracks/',Settings.Instrument,'/'];
 clear CoreSettings
 
 %instrument settings
-Settings.Instruments = {'HIRDLS','MLS','SABER'}; %list of instruments to include
+Settings.Instruments = {'SABER'}; %list of instruments to include
 
 %geolocation - which data should we include?
-Settings.HeightScale = 10:5:30;%10:1:110; %height grid to sample on.
-Settings.LatRange    = [60,65];%[30,90];
-Settings.LonRange    = [100,130];%[-180,180];
+Settings.HeightScale = 28:2:32; %height grid to sample on.
+% Settings.LatRange    = [0,90];
+% Settings.LonRange    = [-180,180];
 
 %dates to load geolocation from, and dates to sample from. These must line up
 %precisely if both exist. If only one exists, the same dates will be used for both
-Settings.Dates.Geolocation = datenum(2007,1,21);
+Settings.Dates.Geolocation = datenum(2006,1,2);
 Settings.Dates.Sampling    = Settings.Dates.Geolocation;%datenum(2020,1,20:-1:1);
 
 %when using 2d weighting functions, discard points where the value is less than this propertion of the max(abs())
@@ -286,86 +286,12 @@ for iDay=1:1:numel(Settings.Dates.Geolocation)
   end
 
 
-
-
   %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
   %% output to track files
   %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-
   %create a directory to put the data in, if it doesn't exist
   if exist(Settings.OutDir,'dir') ~= 7; mkdir(Settings.OutDir); end  
-  % % % % % 
-  % % % % % %we don't want profiles to be split across regions. create a geolocation array that is just a single lat and lon for each profile
-  % % % % % RegionLat  = nanmedian(Store.Data.Lat, 2);
-  % % % % % RegionLon  = nanmedian(Store.Data.Lon, 2);
-  % % % % % RegionTime = nanmedian(Store.Data.Time,2) + Settings.Dates.Geolocation(iDay) - Settings.Dates.Sampling(iDay);
-  % % % % % 
-  % % % % % %divide data up into geographic regions
-  % % % % % disp('--> Generating output and dividing into regions')
-  % % % % % SubSetCount = 0;
-  % % % % % for LonBand=min(Settings.LonRange):Settings.Subsets(1):max(Settings.LonRange)
-  % % % % %   for LatBand=min(Settings.LatRange):Settings.Subsets(2):max(Settings.LatRange)
-  % % % % %     for TimeBand=(Settings.Dates.Geolocation(iDay):Settings.Subsets(3)/24:Settings.Dates.Geolocation(iDay)+1) 
-  % % % % % 
-  % % % % %       %increment file counter
-  % % % % %       SubSetCount = SubSetCount+1;        
-  % % % % % 
-  % % % % % 
-  % % % % %       %find data in the box
-  % % % % %       %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-  % % % % % 
-  % % % % %       InRange.Lon  = inrange(RegionLon,  LonBand+[0,Settings.Subsets(1)    ],2);
-  % % % % %       InRange.Lat  = inrange(RegionLat,  LatBand+[0,Settings.Subsets(2)    ],2);
-  % % % % %       InRange.Time = inrange(RegionTime,TimeBand+[0,Settings.Subsets(3)./24],2);
-  % % % % %       idx = intersect(intersect(InRange.Lon,InRange.Lat),InRange.Time);
-  % % % % %       if numel(idx) == 0; continue; end        
-  % % % % % 
-  % % % % %       %pull out the necessary data
-  % % % % %       %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-  % % % % % 
-  % % % % %       Track  = reduce_struct(Store.Data,  idx,{'OriginalFiles'},1);
-  % % % % %       Weight = reduce_struct(Store.Weight,idx,{},1);
-  % % % % % 
-  % % % % %       %split into:
-  % % % % %       % Recon: ONLY profile reconstruction data, to put the profiles back together
-  % % % % %       % Track: track data, for computing how to sample, and also metadata for postprocessing
-  % % % % %       %we'll also save 'Params', as it's used in some weight calculations
-  % % % % %       %
-  % % % % %       %all arrays also need flattening down to 1D
-  % % % % %       %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-  % % % % % 
-  % % % % %       Recon = struct();
-  % % % % %       [Recon.x,Recon.z] = meshgrid(1:1:size(Track.Lat,1),1:1:size(Track.Lat,2));
-  % % % % %       Recon.x = Recon.x(:); Recon.z = Recon.z(:);
-  % % % % %       F = fieldnames(Track);
-  % % % % %       for iF=1:1:numel(F)
-  % % % % %         if     strcmp(F{iF},'OriginalFiles');         continue;
-  % % % % %         elseif strcmp(F{iF},'x') | strcmp(F{iF},'z'); Track =rmfield(Track,F{iF});
-  % % % % %         else                                          Track.(F{iF}) = flatten(Track.(F{iF})');
-  % % % % %         end
-  % % % % %       end
-  % % % % %       F = fieldnames(Weight);
-  % % % % %       for iF=1:1:numel(F)
-  % % % % %         Weight.(F{iF}) = flatten(Weight.(F{iF})');
-  % % % % %       end        
-  % % % % % 
-  % % % % % 
-  % % % % %       Track.PatternDay = Settings.Dates.Geolocation(iDay); %what day did the geolocation data come from?
-  % % % % %       Track.InstNames = Settings.Instruments';
-  % % % % % 
-  % % % % % 
-  % % % % %       %save track file
-  % % % % %       %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-  % % % % % 
-  % % % % %       OutFile = [Settings.OutDir,'track_',Settings.Instrument,'_',num2str(Settings.Dates.Sampling(iDay)),'_r',sprintf('%03d',SubSetCount),'.mat'];
-  % % % % %       save(OutFile,'Track','Recon','Weight','Params');%,'Meta');
-  % % % % % 
-  % % % % % 
-  % % % % %     end; clear TimeBand
-  % % % % %   end; clear LatBand
-  % % % % % end; clear LonBand
-  % % % % % clear InRange idx Track Weight Recon RegionLon RegionLat RegionTime OutFile 
 
   %params is already fine
 
@@ -373,7 +299,7 @@ for iDay=1:1:numel(Settings.Dates.Geolocation)
   Weight = Store.Weight;
   Vars = fieldnames(Weight); 
   for iVar=1:1:numel(Vars); 
-    Weight.(Vars{iVar}) = flatten(Weight.(Vars{iVar}));
+    Weight.(Vars{iVar}) = flatten(Weight.(Vars{iVar})');
     if ~strcmpi(Vars{iVar},'Format'); Weight.(Vars{iVar}) = single(Weight.(Vars{iVar})); end
   end
 
@@ -388,7 +314,7 @@ for iDay=1:1:numel(Settings.Dates.Geolocation)
   Vars = {'Lat','Lon','Time','Alt','SourceProf','Prs','ViewAngleH','Inst','ViewAngleZ'};
   Track = struct();
   for iVar=1:1:numel(Vars); 
-    Track.(Vars{iVar}) = flatten(Store.Data.(Vars{iVar}));
+    Track.(Vars{iVar}) = flatten(Store.Data.(Vars{iVar})');
     if ~strcmpi(Vars{iVar},'Time'); Track.(Vars{iVar}) = single(Track.(Vars{iVar})); end
   end
   Track.PatternDay = Settings.Dates.Geolocation(iDay);

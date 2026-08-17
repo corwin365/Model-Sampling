@@ -422,7 +422,7 @@ end
 %final steps before core loop:
 
 %1. if we're rotating in the vertical plane, we need density data.
-if sum(ObsGrid.Track.ViewAngleZ,'omitnan') ~= 0
+if any(ObsGrid.Track.ViewAngleZ ~= 0 & ~isnan(ObsGrid.Track.ViewAngleZ),'all')
   %load density data (global-mean daily-mean saber-derived density)
   Density = load(Settings.DensityPath);
   Density = Density.Results;
@@ -639,10 +639,10 @@ function [InnerError,TSample,TSimple] = innercore(iSample,ObsGrid,Interpolants,S
   %find the cumulative sum
   WSort = cumsum(abs(WSort));
   %find where it crosses our required level
-  [~,Cidx] = min(abs(WSort-max(WSort).*Settings.MinSignal));
+  Cidx = find(WSort >= max(WSort).*Settings.MinSignal,1,'first');
   %and keep only these points
   Points = Widx(1:Cidx);
- 
+
   %pull out these points out of the weight and location arrays
   W        = W(Points);
   Fine.X   = Fine.X(Points);
@@ -782,7 +782,9 @@ function [InnerError,TSample,TSimple] = innercore(iSample,ObsGrid,Interpolants,S
   
   %scale by weights, and store
   if Settings.IncludeNaNs == 1;
-    TSample = sum(flatten(Fine.T).*flatten(W),'omitnan');
+    Good = ~isnan(Fine.T) & ~isnan(W);
+    TSample = sum(Fine.T(Good).*W(Good)) ./ sum(W(Good));
+    clear Good
   else
     TSample = sum(flatten(Fine.T).*flatten(W));
   end

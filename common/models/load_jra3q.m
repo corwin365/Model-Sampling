@@ -75,7 +75,8 @@ Model.Lon  = Store.lon;
 Model.Lat  = Store.lat;
 Model.Time = Store.time;
 Model.T    = permute(Store.t,[1,4,3,2]); 
-Model.Prs  = Store.pressure(end-56:1:end);
+Model.Prs  = Store.pressure(end-56:1:end)./100; %includes conversion to hPa
+
 
 %adjust so that pressure scale is ascending
 Model.Prs = Model.Prs(      end:-1:1);
@@ -89,8 +90,7 @@ Model.T = Model.T(:,Order,:,:);
 
 %top level is all NaNs in my testing, so remove it
 Model.T = Model.T(:,:,:,2:end-1);
-Model.Prs = Model.Prs(2:end-1);
-
+Model.Prs = Model.Prs(2:end-1); 
 %success!
 Model.Error = 0;
 return
