@@ -12,22 +12,23 @@ addpath(genpath('../'));
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 %path handling
-Settings.Instrument = 'SABER';
+Settings.Instrument = 'HIRDLS';
 [~,CoreSettings] = sampling_core_v3(' ',' ',0,'GetSettings',true);
 Settings.OutDir  = [CoreSettings.MasterPath,'/tracks/',Settings.Instrument,'/'];
 clear CoreSettings
 
 %instrument settings
-Settings.Instruments = {'SABER'}; %list of instruments to include
+Settings.Instruments = {'HIRDLS'}; %list of instruments to include
 
 %geolocation - which data should we include?
-Settings.HeightScale = 28:2:32; %height grid to sample on.
+Settings.HeightScale = 10:1:80; %height grid to sample on.
+%these don't work yet:
 % Settings.LatRange    = [0,90];
 % Settings.LonRange    = [-180,180];
 
 %dates to load geolocation from, and dates to sample from. These must line up
 %precisely if both exist. If only one exists, the same dates will be used for both
-Settings.Dates.Geolocation = datenum(2006,1,2);
+Settings.Dates.Geolocation = datenum(2006,1,1:1:30);
 Settings.Dates.Sampling    = Settings.Dates.Geolocation;%datenum(2020,1,20:-1:1);
 
 %when using 2d weighting functions, discard points where the value is less than this propertion of the max(abs())
