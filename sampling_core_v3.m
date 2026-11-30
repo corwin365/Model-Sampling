@@ -16,6 +16,7 @@ function [Error,OldData] = sampling_core_v3(Instrument,ModelName,DayNumber,varar
 %
 %Corwin Wright, c.wright@bath.ac.uk, 2023/11/11
 %2026/11/30 [Claude] fixed mirrored horizontal blob rotation; no extrapolation off the model grid (NaN); global longitudes wrapped
+%2026/11/30 [Claude] retired error code 4
 %
 %possible error states:
 %-1. unknown error (shouldn't occur)
@@ -23,7 +24,7 @@ function [Error,OldData] = sampling_core_v3(Instrument,ModelName,DayNumber,varar
 %1. problem loading daily obs file
 %2. problem loading model file
 %3. already done, and clobber not set
-%4. sensitivity testing, and output path not set
+%4. (retired: was sensitivity testing with output path not set; sensitivity-testing mode was removed)
 %5. instrument not supported
 %6. model not supported
 %7. scattered interpolation requested but Model struct supplied is gridded, i.e. axes specified. Replace with a 1D set of geolocation arrays of the same size as the data.
