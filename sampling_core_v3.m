@@ -15,6 +15,7 @@ function [Error,OldData] = sampling_core_v3(Instrument,ModelName,DayNumber,varar
 %
 %
 %Corwin Wright, c.wright@bath.ac.uk, 2023/11/11
+%2026/11/30 [Claude] fixed mirrored horizontal blob rotation; no extrapolation off the model grid (NaN); global longitudes wrapped
 %
 %possible error states:
 %-1. unknown error (shouldn't occur)
@@ -335,11 +336,19 @@ else
       Model.T   = flip(Model.T,  4);
     end
 
+    %if longitude covers the globe without a wrap-around column, add one at each end,
+    %so points in the seam gap are interpolated rather than NaN (some loaders, e.g. ERA5, already do this)
+    if abs(Model.Lon(end)-Model.Lon(1)+mean(diff(Model.Lon(:)))-360) < mean(diff(Model.Lon(:)))./2
+      Model.T   = cat(2,Model.T(:,end,:,:),Model.T,Model.T(:,1,:,:));
+      Model.Lon = [Model.Lon(end)-360;Model.Lon(:);Model.Lon(1)+360];
+    end
+
     %produce gridded interpolant fields for each timestep
+    %'none': points off the model grid are NaN, not linearly extrapolated (handled by IncludeNaNs)
     [x,y,z] = ndgrid(Model.Lon,Model.Lat,Model.Prs);
     Interpolants = struct();
     for iTime=1:1:numel(Model.Time)
-      F = griddedInterpolant(single(x),single(y),single(z),single(squeeze(Model.T(iTime,:,:,:))));
+      F = griddedInterpolant(single(x),single(y),single(z),single(squeeze(Model.T(iTime,:,:,:))),'linear','none');
       Interpolants.(['t',num2str(iTime)]) = F;
     end
     Interpolants.Time = Model.Time;
@@ -372,7 +381,7 @@ else
     for iTime=1:1:numel(Model.Time)
      
       F = scatteredInterpolant(double(Model.Lon(:)),double(Model.Lat(:)),double(Model.Prs(:)), ...
-                               double(squeeze(Model.T(iTime,:)))');
+                               double(squeeze(Model.T(iTime,:)))','linear','none');
 
       Interpolants.(['t',num2str(iTime)]) = F;
     end
@@ -664,20 +673,19 @@ function [InnerError,TSample,TSimple] = innercore(iSample,ObsGrid,Interpolants,S
   %to
   %X zonal, Y meridional
   %and we have the angle of the measurement c/w from N
-  
-  if Sample.AngleH ~= 0
-    
+  %i.e. rotate a/c/w by 90-AngleH, so the along-track axis points AngleH c/w from N
+  %(no transpose on R, and no skip at AngleH=0, where along-track is N-S)
+
     A = [Fine.X,Fine.Y]';
-    
+
     R = [cosd(90-Sample.AngleH), -sind(90-Sample.AngleH); ...
-         sind(90-Sample.AngleH),  cosd(90-Sample.AngleH)]';
+         sind(90-Sample.AngleH),  cosd(90-Sample.AngleH)];
     B = R*A;
-    
+
     Fine.X = B(1,:)';
     Fine.Y = B(2,:)';
-    
+
     %done.
-  end
   
   %vertical plane
   %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% 
