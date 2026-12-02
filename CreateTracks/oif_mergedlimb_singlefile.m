@@ -5,6 +5,7 @@ addpath(genpath('../'));
 %produce OIF data for COSMIC, HIRDLS, SABER and MLS
 %
 %Corwin Wright, c.wright@bath.ac.uk, 2023/11/07
+%2026/12/02 [Claude] weights written as sigma = FWHM/2.355
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -203,17 +204,17 @@ for iDay=1:1:numel(Settings.Dates.Geolocation)
       case '1dgauss'
         %same 1D gaussian set everywhere. Pass numerical values through to function.
         Weight.Format = repmat({'gaussian'},size(Data.Lat));
-        Weight.X = single(ones(size(Data.Lat))).*Params.(Settings.Instruments{iInst}).WeightDetails(1);
-        Weight.Y = single(ones(size(Data.Lat))).*Params.(Settings.Instruments{iInst}).WeightDetails(2);
-        Weight.Z = single(ones(size(Data.Lat))).*Params.(Settings.Instruments{iInst}).WeightDetails(3);   
+        Weight.X = single(ones(size(Data.Lat))).*Params.(Settings.Instruments{iInst}).WeightDetails(1)/2.355;
+        Weight.Y = single(ones(size(Data.Lat))).*Params.(Settings.Instruments{iInst}).WeightDetails(2)/2.355;
+        Weight.Z = single(ones(size(Data.Lat))).*Params.(Settings.Instruments{iInst}).WeightDetails(3)/2.355;   
 
       case '1dgauss_z'
         %a height-varying set of 1D Gaussians. Pass numerical vales through to function.
         Weight.Format = repmat({'gaussian'},size(Data.Lat));
         for Dim={'X','Y','Z'};
           w = Params.(Settings.Instruments{iInst}).WeightDetails.(Dim{1});
-          if size(w,1) == 1; Weight.(Dim{1}) = single(ones(size(Data.Lat))).*w(2);
-          else;              Weight.(Dim{1}) = repmat(interp1(w(:,1),w(:,2),nanmean(Data.Alt,1)),size(Data.Lat,1),1);
+          if size(w,1) == 1; Weight.(Dim{1}) = single(ones(size(Data.Lat))).*w(2)/2.355;
+          else;              Weight.(Dim{1}) = repmat(interp1(w(:,1),w(:,2),nanmean(Data.Alt,1))/2.355,size(Data.Lat,1),1);
           end
         end; clear Dim w
 
