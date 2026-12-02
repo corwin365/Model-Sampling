@@ -7,6 +7,7 @@ addpath(genpath('../'));
 %which helps as I already have the code for it...
 %
 %Corwin Wright, c.wright@bath.ac.uk, 2025/12/02
+%2026/12/02 [Claude] sigma=FWHM/2.355; no +45; zenith tilt; footprint growth
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -113,11 +114,14 @@ for iDay=1:1:numel(Settings.Dates.Geolocation)
     Data.SourceFile = ones(sz);
 
     %the vertical viewing angle varies by distance off-axis geometrically
-    %angle is defined as a/c/w from nadir
-    ViewAngleZ = repmat(permute((1:1:sz(1)) - (90./2),[2,1]),[1,sz(2:3)]); %rows off-centre
-    ViewAngleZ(1:45,:,:) = ViewAngleZ(1:45,:,:)-1;
-    ViewAngleZ = ViewAngleZ ./ max(abs(ViewAngleZ)); %normalised
-    ViewAngleZ = ViewAngleZ .* 49.5; %degrees
+    %angle is negative left of the along-track direction
+    ViewAngleZ = repmat(permute((1:1:sz(1)) - 45.5,[2,1]),[1,sz(2:3)]); %rows off-centre
+    ViewAngleZ = ViewAngleZ .* 1.1; %scan angle of footprint centre, degrees
+
+    %convert scan angle to local zenith angle at the footprint (Aqua altitude of 705 km assumed)
+    EarthRadius = 6371; %km
+    OrbitHeight = 705;  %km
+    ViewAngleZ = asind((EarthRadius+OrbitHeight)./EarthRadius .* sind(ViewAngleZ));
     Data.ViewAngleZ = ViewAngleZ; clear ViewAngleZ
 
 
@@ -133,7 +137,7 @@ for iDay=1:1:numel(Settings.Dates.Geolocation)
     Azimuth(:,end,:) = Azimuth(:,end-1,:);
     
     %finally, convert to a viewing angle
-    ViewAngleH = wrapTo180(360-((360-Azimuth)))+45; %degrees c/w from N
+    ViewAngleH = wrapTo180(360-((360-Azimuth))); %degrees c/w from N
     
     %smooth over minor jumps caused by finite precision on the geolocation, and store
     %the nature of the data means large discontinuities don't exist, so this is safe
@@ -181,9 +185,13 @@ for iDay=1:1:numel(Settings.Dates.Geolocation)
 
     %the  horizontal weighting functions are approximately...
     sz = size(Data.Lat);    
-    Weight.X = ones(sz).*13.5./(2.*2.355); %along-LOS. the factor of 2.355converts from FWHM to stdev, the factor of 2 from stdev to the stdev/2 used internally
-    Weight.Y = ones(sz).*13.5./(2.*2.355); %across-LOS
-    clear sz
+    %13.5 km fwhm at nadir, growing with slant range and stretched across-track by the slant
+    %2.355 converts fwhm to the stdev used internally
+    ScanAngle  = asind(EarthRadius./(EarthRadius+OrbitHeight).*sind(Data.ViewAngleZ));
+    SlantRange = (EarthRadius+OrbitHeight).*cosd(ScanAngle) - EarthRadius.*cosd(Data.ViewAngleZ);
+    Weight.X = 13.5./2.355 .* SlantRange./OrbitHeight; %along-LOS
+    Weight.Y = Weight.X ./ cosd(Data.ViewAngleZ);      %across-LOS
+    clear ScanAngle SlantRange EarthRadius OrbitHeight sz
 
 
     %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

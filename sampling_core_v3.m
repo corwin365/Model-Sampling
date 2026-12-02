@@ -15,6 +15,9 @@ function [Error,OldData] = sampling_core_v3(Instrument,ModelName,DayNumber,varar
 %
 %
 %Corwin Wright, c.wright@bath.ac.uk, 2023/11/11
+%2026/11/30 [Claude] fixed mirrored blob rotation; no extrapolation off grid; longitude wrap
+%2026/11/30 [Claude] retired error code 4
+%2026/12/02 [Claude] tilt is now a shear along the ray from the ground; density scaling removed
 %
 %possible error states:
 %-1. unknown error (shouldn't occur)
@@ -22,7 +25,7 @@ function [Error,OldData] = sampling_core_v3(Instrument,ModelName,DayNumber,varar
 %1. problem loading daily obs file
 %2. problem loading model file
 %3. already done, and clobber not set
-%4. sensitivity testing, and output path not set
+%4. retired (was sensitivity testing with output path not set)
 %5. instrument not supported
 %6. model not supported
 %7. scattered interpolation requested but Model struct supplied is gridded, i.e. axes specified. Replace with a 1D set of geolocation arrays of the same size as the data.
@@ -90,7 +93,7 @@ addParameter(p, 'ForecastTime',      0,      IsNonNegative);     %if using forec
 addParameter(p,     'OldData','NOTSET',          @isstruct);    %do we have a previously-used set of model interpolants in memory? 
 
 %paths
-addParameter(p,'DensityPath','./common/saber_density_filled.mat',@isfile); %path to density data
+addParameter(p,'DensityPath','./common/saber_density_filled.mat',@isfile); %no longer used
 addParameter(p,    'OutPath',                          'NOTSET', @ischar); %output file. will be generated automatically below if set to 'NOTSET' or not supplied
  
 %arbitrary numbers used in the code. Most defaults have been selected via sensivity testing using 3D AIRS data.
@@ -335,11 +338,20 @@ else
       Model.T   = flip(Model.T,  4);
     end
 
+    %if longitude covers the globe without a wrap-around column, add one at each end
+    LonStep = mean(diff(Model.Lon(:)));
+    if abs(Model.Lon(end)-Model.Lon(1)+LonStep-360) < LonStep./2
+      Model.T   = cat(2,Model.T(:,end,:,:),Model.T,Model.T(:,1,:,:));
+      Model.Lon = [Model.Lon(end)-360;Model.Lon(:);Model.Lon(1)+360];
+    end
+    clear LonStep
+
     %produce gridded interpolant fields for each timestep
+    %points off the model grid are NaN, not extrapolated
     [x,y,z] = ndgrid(Model.Lon,Model.Lat,Model.Prs);
     Interpolants = struct();
     for iTime=1:1:numel(Model.Time)
-      F = griddedInterpolant(single(x),single(y),single(z),single(squeeze(Model.T(iTime,:,:,:))));
+      F = griddedInterpolant(single(x),single(y),single(z),single(squeeze(Model.T(iTime,:,:,:))),'linear','none');
       Interpolants.(['t',num2str(iTime)]) = F;
     end
     Interpolants.Time = Model.Time;
@@ -372,7 +384,7 @@ else
     for iTime=1:1:numel(Model.Time)
      
       F = scatteredInterpolant(double(Model.Lon(:)),double(Model.Lat(:)),double(Model.Prs(:)), ...
-                               double(squeeze(Model.T(iTime,:)))');
+                               double(squeeze(Model.T(iTime,:)))','linear','none');
 
       Interpolants.(['t',num2str(iTime)]) = F;
     end
@@ -421,21 +433,11 @@ end
 
 %final steps before core loop:
 
-%1. if we're rotating in the vertical plane, we need density data.
-if any(ObsGrid.Track.ViewAngleZ ~= 0 & ~isnan(ObsGrid.Track.ViewAngleZ),'all')
-  %load density data (global-mean daily-mean saber-derived density)
-  Density = load(Settings.DensityPath);
-  Density = Density.Results;
-  Density.Prs = log10(h2p(Density.HeightScale./1000));
-else
-  Density = []; %not used, don't waste time making it
-end
-
-%2. create a results array and an array for the naive approximation where we just sample the model at measurement centre
+%1. create a results array and an array for the naive approximation where we just sample the model at measurement centre
 FinalT = ObsGrid.Track.Lon.*NaN; 
 SimpleT = FinalT;
 
-%3. if we didn't specify a minimum pressure to use, compute this
+%2. if we didn't specify a minimum pressure to use, compute this
 if Settings.MinPrs == 0; Settings.MinPrs = 10.^min(OldData.ModelPressureScale); end
 
 %done! let's go!
@@ -445,13 +447,13 @@ if Settings.Parallel == 0;
   %simple for loop. Easier on system memory.
   disp('Using single-threaded mode')
   for    iSample = 1:numel(FinalT); 
-    [~,FinalT(iSample),SimpleT(iSample)] = innercore(iSample,ObsGrid,Interpolants,Settings,Density); 
+    [~,FinalT(iSample),SimpleT(iSample)] = innercore(iSample,ObsGrid,Interpolants,Settings);
   end
 elseif Settings.Parallel == 1; 
   %parfor loop. Usually much faster, but needs more memory so won't work for large datasets.
   disp('Using parallelised mode')
   parfor iSample = 1:numel(FinalT);
-    [~,FinalT(iSample),SimpleT(iSample)] = innercore(iSample,ObsGrid,Interpolants,Settings,Density);
+    [~,FinalT(iSample),SimpleT(iSample)] = innercore(iSample,ObsGrid,Interpolants,Settings);
   end
 end
 
@@ -515,7 +517,7 @@ end% this is the end of the main function
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-function [InnerError,TSample,TSimple] = innercore(iSample,ObsGrid,Interpolants,Settings,Density)
+function [InnerError,TSample,TSimple] = innercore(iSample,ObsGrid,Interpolants,Settings)
 
   %{
   This is the inner loop that does the actual sampling.
@@ -656,89 +658,38 @@ function [InnerError,TSample,TSimple] = innercore(iSample,ObsGrid,Interpolants,S
   %rotate to appropriate viewing angle
   %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%   
     
+  %vertical plane
+  %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+  %slide each point across-track by its altitude times tan(angle), so the blob follows the ray
+  %angle is the local zenith angle, negative left of the along-track direction
+
+  if Sample.AngleZ ~= 0
+    Altitude = p2h(10.^Fine.Prs); %km
+    Fine.Y   = Fine.Y + Altitude.*tand(Sample.AngleZ);
+    clear Altitude
+  end
+
   %horizontal plane
   %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-  
+
   %we want to go from:
   %X along-track, Y across track
   %to
   %X zonal, Y meridional
   %and we have the angle of the measurement c/w from N
-  
-  if Sample.AngleH ~= 0
-    
-    A = [Fine.X,Fine.Y]';
-    
-    R = [cosd(90-Sample.AngleH), -sind(90-Sample.AngleH); ...
-         sind(90-Sample.AngleH),  cosd(90-Sample.AngleH)]';
-    B = R*A;
-    
-    Fine.X = B(1,:)';
-    Fine.Y = B(2,:)';
-    
-    %done.
-  end
-  
-  %vertical plane
-  %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% 
-  
-  if Sample.AngleZ ~= 0
-    
-    
-    %Z rotations are more complex than horizontal-plane ones.
-    %we have to:
-    %1. shift to centre on z=0, to avoid awkward translational terms in the rotation
-    %2. carry out the rotation
-    %3. undo the shift
-    %4. correct for density
-    %angles are defined a/c/w from nadir
-    
-    %extract correct date's density. After the end of the SABER density file it will just use the LAST date present there.
-    [~,dayidx] = min(abs(Density.DayScale-Sample.Time));
-    D = Density.Density(dayidx,:);    
-     
-    %0. retain old pressure coords, for density scaling later
-    OldPrs = Fine.Prs;
-    
-    %1. shift centre (retain location to put it back)
-    z = p2h(10.^Fine.Prs);
-    [~,centroid] = max(W(:));
-    Centre = z(centroid);
-    z = z-Centre;
-   
-    %2. carry out the rotation
-    A = [Fine.X,Fine.Y,z]';
-    R = [1,                   0,                    0;...
-         0,cosd(-Sample.AngleZ),-sind(-Sample.AngleZ);...
-         0,sind(-Sample.AngleZ), cosd(-Sample.AngleZ)];
-    B = R*A;
-    
-    Fine.X = B(1,:)';
-    Fine.Y = B(2,:)';
-    z      = B(3,:)';
-    
-    %3. undo the shift
-    z = z+Centre;
-    Fine.Prs = log10(h2p(z));
+  %i.e. rotate a/c/w by 90-AngleH, so the along-track axis points AngleH c/w from N
 
-    %now, correct for density
-    %because the bulk of the weight comes from a given density region
-    %and flipping round like this changes that
+  A = [Fine.X,Fine.Y]';
 
-    %we need to:
-    %a. unscale the original points by density (because there's an implicit
-    %scaling already in the weights we inputted)
-    %b. rescale for the new 
-    Unscale = interp1(Density.Prs,D,OldPrs);
-    Rescale = interp1(Density.Prs,D,Fine.Prs);
-    W = W ./ Unscale .* Rescale;
+  R = [cosd(90-Sample.AngleH), -sind(90-Sample.AngleH); ...
+       sind(90-Sample.AngleH),  cosd(90-Sample.AngleH)];
+  B = R*A;
 
-    %this has messed up the absolute, but not relative weights
-    %so we need to renormalise the distribution
-    W = W./sum(W(:),'omitnan');
-    
-    %done!
-  end
+  Fine.X = B(1,:)';
+  Fine.Y = B(2,:)';
+
+  %done.
 
 
   %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
