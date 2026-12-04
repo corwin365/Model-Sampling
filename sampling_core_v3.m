@@ -18,6 +18,7 @@ function [Error,OldData] = sampling_core_v3(Instrument,ModelName,DayNumber,varar
 %2026/11/30 [Claude] fixed mirrored blob rotation; no extrapolation off grid; longitude wrap
 %2026/11/30 [Claude] retired error code 4
 %2026/12/02 [Claude] tilt is now a shear along the ray from the ground; density scaling removed
+%2026/12/04 [Claude] ray traced on a spherical Earth, not flat
 %
 %possible error states:
 %-1. unknown error (shouldn't occur)
@@ -661,13 +662,18 @@ function [InnerError,TSample,TSimple] = innercore(iSample,ObsGrid,Interpolants,S
   %vertical plane
   %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-  %slide each point across-track by its altitude times tan(angle), so the blob follows the ray
+  %slide each point across-track along the straight ray from the ground, on a spherical Earth
   %angle is the local zenith angle, negative left of the along-track direction
 
   if Sample.AngleZ ~= 0
-    Altitude = p2h(10.^Fine.Prs); %km
-    Fine.Y   = Fine.Y + Altitude.*tand(Sample.AngleZ);
-    clear Altitude
+    EarthRadius = 6371; %km
+    Altitude    = p2h(10.^Fine.Prs); %km
+    CosZ        = cosd(Sample.AngleZ);
+    PathLength  = sqrt((EarthRadius.*CosZ).^2 + (EarthRadius+Altitude).^2 - EarthRadius.^2) ...
+                - EarthRadius.*CosZ;
+    Fine.Y      = Fine.Y + sign(Sample.AngleZ).*EarthRadius ...
+                .*atan2(PathLength.*sind(abs(Sample.AngleZ)),EarthRadius+PathLength.*CosZ);
+    clear EarthRadius Altitude CosZ PathLength
   end
 
   %horizontal plane
