@@ -8,6 +8,7 @@
   %three dimensions
   %
   %2026/12/05 [Claude] vertical weights per km (times each node's height step)
+  %2026/12/05 [Claude] tabulated kernels zero outside their heights (was linear extrapolation)
   %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
   %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -92,7 +93,7 @@
 
   %1d vertical weight
   if Sample.WeightZ >= 0; z = p2h(10.^Fine.Prs); Wz = normpdf(z,p2h(10.^Sample.Prs),Sample.WeightZ);  %simple Gaussian approximation
-  else                                           Wz = interp1(p2h(10.^Channel.Prs),Channel.W,p2h(10.^Fine.Prs),'linear','extrap');%not a simple Gaussian - interpolate from supplied information
+  else                                           Wz = interp1(p2h(10.^Channel.Prs),Channel.W,p2h(10.^Fine.Prs),'linear',0);%not a simple Gaussian - interpolate from supplied information
   end
 
   %weight each node by its height step, so the weights are per km
