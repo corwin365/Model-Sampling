@@ -81,7 +81,7 @@ Params.MLS.ViewAngle       = 'LineOfSightAngle';
 Params.MLS.WeightType      = '1dgauss_z';
 Params.MLS.WeightDetails.X = [0,165]; %always 165km in the aLOS direction
 Params.MLS.WeightDetails.Y = [0,6;12,6;16,12;9e99,12]; %6km xLOS in troposphere, 12 in stratosphere and above (MLS v5 DQD 3.22)
-Params.MLS.WeightDetails.Z = [99e99,12;107.73,12;102.51,13;97.02,12;80.73,11;64.45,6.4;56.31,8.1;47.82,6.8;38.42,5.5;31.08,4.1;28.57,3.9;23.58,3.6;19.83,3.7;16.18,4.6;11.33,3.5;9.95,3.8;0,3.8]; %as specified by table 3.22.1 in MLS v5-0_data_quality_document
+Params.MLS.WeightDetails.Z = [99e99,12;102.32,12;97.88,13;93.44,12;80.30,11;65.62,6.4;57.28,8.1;48.18,6.8;39.29,5.5;31.21,4.1;28.63,3.9;23.60,3.6;19.90,3.7;16.22,4.6;11.35,3.5;10.10,3.8;0,3.8]; %as specified by table 3.22.1 in MLS v5-0_data_quality_document, heights from p2h
 
 
 %SABER
